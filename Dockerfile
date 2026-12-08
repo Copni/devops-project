@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- Build stage: install dependencies into a virtualenv ----
-FROM python:3.13.1-slim-bookworm AS builder
+FROM python:3.13.18-slim-trixie AS builder
 
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /opt/venv
@@ -11,7 +11,7 @@ COPY app/requirements.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt
 
 # ---- Runtime stage: only the venv and the source code ----
-FROM python:3.13.1-slim-bookworm
+FROM python:3.13.18-slim-trixie
 
 ARG APP_VERSION=dev
 ENV PATH="/opt/venv/bin:$PATH" \
