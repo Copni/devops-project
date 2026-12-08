@@ -1,0 +1,6 @@
+**
+!app/requirements.txt
+!app/shortener/**
+**/__pycache__
+**/*.pyc
+**/*.md
