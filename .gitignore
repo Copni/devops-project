@@ -43,3 +43,4 @@ override.tf.json
 # OS
 .DS_Store
 Thumbs.db
+coverage.xml
