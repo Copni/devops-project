@@ -44,3 +44,8 @@ override.tf.json
 .DS_Store
 Thumbs.db
 coverage.xml
+
+# Node
+node_modules/
+app/frontend/dist/
+app/frontend/coverage/

@@ -9,6 +9,7 @@ addopts = "-q"
 
 [tool.ruff]
 line-length = 100
+extend-exclude = ["frontend"]
 target-version = "py313"
 
 [tool.ruff.lint]
