@@ -1,5 +1,6 @@
-# Local development stack: API + PostgreSQL.
+# Local stack: gateway + frontend + API + PostgreSQL.
 # Usage: cp .env.example .env  (then set POSTGRES_PASSWORD)  &&  docker compose up --build
+# Open http://localhost:8080 (gateway). The API is also reachable directly on :8000.
 services:
   db:
     image: postgres:17.2-alpine
@@ -26,6 +27,21 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  frontend:
+    build: ./app/frontend
+
+  # Plays the role of the Kubernetes Ingress: "/" and "/assets/" go to the
+  # frontend, everything else to the API.
+  gateway:
+    image: nginxinc/nginx-unprivileged:1.31.7-alpine3.24-slim
+    volumes:
+      - ./compose/gateway.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      - api
+      - frontend
 
 volumes:
   pgdata:
