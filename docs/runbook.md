@@ -38,7 +38,11 @@ Alerts: `ShortenerErrorBudgetFastBurn` (critical), `ShortenerErrorBudgetSlowBurn
 - **Database errors** (`database unreachable`, `OperationalError` in the logs) → see [Database unavailable](#database-unavailable).
 - **No recent change, errors on all pods** → restart the API: `kubectl -n dev rollout restart deployment/url-shortener`.
 
-**Verify:** the error ratio on the dashboard goes back under 1%, the alert resolves in Prometheus (Alerts page) within about 5 minutes.
+**Verify:** confirm both API replicas are ready and the faulty setting is
+absent from the Deployment. From the Ingress, check that a known short
+link still redirects and that creating and following a new link works.
+Keep traffic running until the five-minute error ratio is below 1% and
+the alert has resolved in Prometheus.
 
 **Then:** find the root cause in the logs of the faulty version, open an issue, write the postmortem if users were affected.
 

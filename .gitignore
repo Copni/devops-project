@@ -40,6 +40,7 @@ override.tf.json
 
 # Logs
 *.log
+/docs/choix-r7.local.md
 
 # OS
 .DS_Store
