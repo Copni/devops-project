@@ -2,7 +2,7 @@
 
 ST2DCE project: a small URL shortener used as the workload for a complete DevOps toolchain (CI/CD, containers, Kubernetes, Terraform, observability, incident management). The application is deliberately simple; the work is on how it is built, shipped and operated.
 
-> **Status:** the application, its container image and the CI pipeline are done. Kubernetes, Terraform, monitoring and the incident are in progress: see [docs/requirements-tracking.md](docs/requirements-tracking.md).
+> **Status:** the application, CI and Terraform preview are in place. The permanent deployment, monitoring and incident exercise are tracked in [docs/requirements-tracking.md](docs/requirements-tracking.md).
 
 ## Architecture
 
@@ -31,8 +31,8 @@ app/                  application (Python package shortener/, unit tests, depend
 Dockerfile            multi-stage, non-root image
 docker-compose.yml    local stack: API + PostgreSQL
 .github/workflows/    CI pipeline
-k8s/                  Kubernetes manifests (to do)
-infra/                Terraform (to do)
+k8s/                  Kubernetes manifests
+infra/                Terraform for Kind and ephemeral previews
 monitoring/           Prometheus, Grafana, Loki configuration (to do)
 load-tests/           k6 scripts (to do)
 docs/                 architecture, contributing guide, GenAI declaration
@@ -107,7 +107,14 @@ The image job only runs if the three other jobs pass, and it only pushes on `mai
 
 ## Deploy and destroy
 
-To do: Kubernetes deployment (R4) and Terraform infrastructure with an ephemeral environment (R5).
+The Terraform preview deploys the FastAPI backend and PostgreSQL on a
+single-node Kind cluster. Terraform manages the cluster and each
+`pr-<number>` namespace in separate states. GitHub Actions validates, plans,
+and scans the infrastructure, then creates the preview, checks the API,
+and destroys the preview and cluster at the end of the run.
+
+See the [Terraform run instructions](infra/README.md) for prerequisites,
+Bash and PowerShell commands, and state and cleanup details.
 
 ## Documentation
 

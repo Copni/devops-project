@@ -45,7 +45,10 @@ Progress against the requirements of the subject. ✅ done · 🟡 partly done �
 
 ## R5. Infrastructure as Code (3 pts)
 
-⬜ To do: Terraform in `infra/` (cluster, namespace, supporting resources), variables, outputs, state approach, `validate` and `plan` in the pipeline, ephemeral environment.
+Terraform provisions the Kind cluster and a disposable API/PostgreSQL
+environment. Inputs, outputs, and local state are documented in
+[infra/README.md](../infra/README.md). The Terraform workflow runs validation,
+planning, and a create/smoke-test/destroy cycle.
 
 ## R6. Observability (3 pts)
 
