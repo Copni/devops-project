@@ -28,7 +28,7 @@ Progress against the requirements of the subject. ✅ done · 🟡 partly done �
 | Static analysis / lint | ✅ | ruff, hadolint |
 | Security scan (dependencies and image) | ✅ | Trivy `fs` and `image` |
 | Image push with immutable tag (commit SHA) | ✅ | `ghcr.io/copni/devops-project:<sha>`, on `main` only |
-| Automated deployment to one environment | ⬜ | needs `k8s/` and `infra/` |
+| Automated deployment to one environment | 🟡 | Terraform deploys a disposable API/PostgreSQL preview in CI. The full `dev` stack is deployed with `k8s/deploy.sh`. |
 | Pipeline fails on test or critical scan failure | ✅ | CRITICAL vulnerabilities fail the build; add the jobs as required checks on `main` |
 
 ## R3. Containerization (1 pt)
@@ -41,7 +41,14 @@ Progress against the requirements of the subject. ✅ done · 🟡 partly done �
 
 ## R4. Kubernetes deployment (3 pts)
 
-⬜ To do: Deployment, Service, ConfigMap, Secret; liveness (`/health`) and readiness (`/ready`) probes; requests and limits; 2 replicas, rolling update; hybrid / multi-cloud explanation in the README; traceability (image tag = commit SHA, already in place in the CI).
+| Item | Status | Notes |
+|---|---|---|
+| Deployment, Service, ConfigMap, Secret | ✅ | `k8s/base/` (Kustomize); Secret generated from the git-ignored `k8s/overlays/dev/secret.env` |
+| Liveness and readiness probes | ✅ | API `/health` and `/ready`, frontend `/healthz`, PostgreSQL `pg_isready` |
+| Resource requests and limits | ✅ | on every container |
+| 2 replicas, rolling update | ✅ | API and frontend; `maxUnavailable: 0`, tested with no failed request under load |
+| Hybrid / multi-cloud explanation | ✅ | README, "Extending to a hybrid or multi-cloud setup" |
+| Traceability, rollout history | ✅ | `k8s/deploy.sh`: image tag = commit SHA, `change-cause` annotation, `rollout undo` tested |
 
 ## R5. Infrastructure as Code (3 pts)
 
@@ -60,7 +67,7 @@ planning, and a create/smoke-test/destroy cycle.
 
 ## R8. Documentation and reproducibility (1 pt)
 
-🟡 README with purpose, architecture diagram, prerequisites, how to run. To do: how to deploy and how to destroy, once R4 and R5 exist.
+🟡 The README covers setup, deployment and teardown for Kubernetes and the Terraform preview. Complete the end-to-end instructions with the monitoring and incident exercises.
 
 ## Submission
 
