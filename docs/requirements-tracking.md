@@ -28,7 +28,7 @@ Progress against the requirements of the subject. ✅ done · 🟡 partly done �
 | Static analysis / lint | ✅ | ruff, hadolint |
 | Security scan (dependencies and image) | ✅ | Trivy `fs` and `image` |
 | Image push with immutable tag (commit SHA) | ✅ | `ghcr.io/copni/devops-project:<sha>`, on `main` only |
-| Automated deployment to one environment | 🟡 | Terraform deploys a disposable API/PostgreSQL preview in CI. The full `dev` stack is deployed with `k8s/deploy.sh`. |
+| Automated deployment to one environment | ✅ | `Deploy to dev and smoke test` job: every push to `main` deploys both images of the commit with `k8s/deploy.sh` to a Kind `dev` environment and runs `k8s/smoke-test.sh` through the Ingress. Terraform also deploys a disposable preview on pull requests. |
 | Pipeline fails on test or critical scan failure | ✅ | CRITICAL vulnerabilities fail the build; add the jobs as required checks on `main` |
 
 ## R3. Containerization (1 pt)

@@ -101,12 +101,28 @@ GitHub Actions workflow in `.github/workflows/ci.yml`, run on every pull request
 
 | Job | What it does | Fails when |
 |---|---|---|
-| `Lint` | `ruff check`, `ruff format --check`, `hadolint` on the Dockerfile | any lint error |
+| `Lint` | `ruff check`, `ruff format --check`, `hadolint` on both Dockerfiles | any lint error |
 | `Unit tests` | `pytest` with coverage; JUnit and coverage reports uploaded as artifacts | a test fails or coverage < 80% |
-| `Dependency scan (Trivy)` | `trivy fs` on `app/` (Python dependencies) | a CRITICAL vulnerability is found |
-| `Build, scan and push image` | builds the image tagged with the commit SHA, `trivy image`, smoke test (`/health` returns the SHA, container runs as uid 10001), pushes to `ghcr.io/copni/devops-project:<sha>` | a CRITICAL fixable vulnerability is found, or the smoke test fails |
+| `Frontend lint and tests` | ESLint, type check, Vitest with coverage, production build | any error |
+| `Dependency scan (Trivy)` | `trivy fs` on the Python and npm dependencies | a CRITICAL vulnerability is found |
+| `Build, scan and push image` | builds the API image tagged with the commit SHA, `trivy image`, smoke test (`/health` returns the SHA, container runs as uid 10001), pushes to `ghcr.io/copni/devops-project:<sha>` | a CRITICAL fixable vulnerability is found, or the smoke test fails |
+| `Build, scan and push frontend image` | same for `ghcr.io/copni/devops-project-frontend:<sha>` (nginx, uid 101, security headers checked) | same |
+| `Deploy to dev and smoke test` | on `main` only: creates a Kind cluster with the Ingress controller, deploys both images of the commit with `k8s/deploy.sh`, runs `k8s/smoke-test.sh` through the Ingress, then destroys the cluster | the rollout does not complete, or the smoke test fails |
 
-The image job only runs if the three other jobs pass, and it only pushes on `main`. Pull requests build and scan the image without pushing it. HIGH vulnerabilities are reported in the logs but do not fail the build. Images are only tagged with the full commit SHA (no `latest`), so every deployed image points to exactly one commit (`org.opencontainers.image.revision` label).
+The image jobs only run if the lint, test and scan jobs pass, and they only push on `main`. Pull requests build and scan the images without pushing them. HIGH vulnerabilities are reported in the logs but do not fail the build. Images are only tagged with the full commit SHA (no `latest`), so every deployed image points to exactly one commit (`org.opencontainers.image.revision` label).
+
+### Automated deployment
+
+Every push to `main` is deployed to the `dev` environment (visible in the repository's *Environments* / *Deployments* page) once both images are pushed:
+
+1. A Kind cluster is created on the runner from `k8s/kind-config.yaml`, with the ingress-nginx controller.
+2. A random database password is generated into `k8s/overlays/dev/secret.env` (masked in the logs).
+3. Both images of the commit are pulled from GHCR and loaded into the cluster.
+4. `IMAGE_TAG=<sha> k8s/deploy.sh dev` deploys them and waits for the rollout, exactly as a person would locally.
+5. `k8s/smoke-test.sh` checks the environment through the Ingress: `/health` reports the deployed SHA, `/ready`, the frontend, ten links created and followed (a single 5xx fails the job), `/metrics` not exposed.
+6. The rollout history goes to the job summary; on failure, pods, events and logs are printed. The cluster is always destroyed.
+
+The project has no permanent cluster, so the `dev` environment lives for the duration of the job. To deploy to a real cluster, only steps 1 and 3 change (a kubeconfig stored as an environment secret, and the cluster pulls from GHCR itself); steps 4 and 5 stay the same. The smoke test can also be run by hand against the local cluster: `k8s/smoke-test.sh http://localhost:8088`.
 
 ## Deploy on Kubernetes
 
