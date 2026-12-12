@@ -21,6 +21,7 @@ OpenAI Codex was used for the Terraform provisioning, CI, and documentation.
 | 2026-12-08 | Documentation | README restructuring and the files in `docs/` | Review pending |
 | 2026-12-12 | Kubernetes deployment (PR #7) | Secret and ConfigMap generators, frontend Deployment, Ingress, `k8s/deploy.sh` (SHA-pinned images, change-cause), README sections including hybrid / multi-cloud | Asked for the R4 gap analysis and its completion; reviewed the PR |
 | 2026-12-12 | Observability | Fault injection in the API, monitoring stack (Helm values), ServiceMonitor, SLO recording rules and alerts, Grafana dashboard, Loki and Alloy, `monitoring/README.md`, `docs/runbook.md` | Asked for R6 following the Session 4 lab; review pending |
+| 2026-12-12 | Automated deployment | `deploy` job in `ci.yml`, `k8s/smoke-test.sh`, README section | Asked for the automated deployment and its pull request; review pending |
 | 2026-12-12 | Terraform preview | Kind cluster and Kubernetes preview configuration, CI, and setup documentation | Chose the local lab approach and a feature branch for review |
 | 2026-12-12 | Incident exercise (R7) | Codex ran the bounded drill on local Kind, recorded Grafana, Prometheus and Loki evidence, and drafted the timeline and postmortem | Selected the HTTP 500 scenario and requested a separate branch and review |
 

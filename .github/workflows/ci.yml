@@ -277,3 +277,96 @@ jobs:
           docker push "$IMAGE:$GITHUB_SHA"
           echo "### Frontend image pushed" >> "$GITHUB_STEP_SUMMARY"
           echo "\`$IMAGE:$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # Deploys the images that were just pushed (same commit SHA) with the
+  # project's own deploy path, k8s/deploy.sh, then checks the environment
+  # through the Ingress. The "dev" environment is a Kind cluster created on
+  # the runner and destroyed afterwards: the project has no permanent cluster.
+  # To target a real cluster, replace the cluster and image-loading steps with
+  # a kubeconfig stored as an environment secret; the deploy and smoke test
+  # steps stay the same.
+  deploy:
+    name: Deploy to dev and smoke test
+    runs-on: ubuntu-24.04
+    needs: [image, frontend-image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    timeout-minutes: 20
+    environment:
+      name: dev
+    permissions:
+      contents: read
+      packages: read # pull the images from GHCR
+    env:
+      KIND_VERSION: v0.33.0
+      INGRESS_NGINX_VERSION: controller-v1.12.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: v1.34.11
+
+      - name: Install Kind CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/kubernetes-sigs/kind/releases/download/$KIND_VERSION"
+          curl --retry 3 -fsSLO "$base/kind-linux-amd64"
+          curl --retry 3 -fsSLO "$base/kind-linux-amd64.sha256sum"
+          sha256sum --check kind-linux-amd64.sha256sum
+          mkdir -p "$RUNNER_TEMP/bin"
+          install -m 0755 kind-linux-amd64 "$RUNNER_TEMP/bin/kind"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Create the cluster and the Ingress controller
+        run: |
+          kind create cluster --config k8s/kind-config.yaml --wait 2m
+          kubectl apply -f "https://raw.githubusercontent.com/kubernetes/ingress-nginx/$INGRESS_NGINX_VERSION/deploy/static/provider/kind/deploy.yaml"
+          kubectl -n ingress-nginx rollout status deployment/ingress-nginx-controller --timeout=5m
+
+      - name: Generate the database password
+        # Random for each disposable environment; never printed.
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "POSTGRES_PASSWORD=$password" > k8s/overlays/dev/secret.env
+
+      - name: Pull the images of this commit and load them into the cluster
+        run: |
+          echo "REGISTRY=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for image in devops-project devops-project-frontend; do
+            docker pull "$registry/$image:$GITHUB_SHA"
+            kind load docker-image --name shortener "$registry/$image:$GITHUB_SHA"
+          done
+
+      - name: Deploy
+        run: IMAGE_TAG="$GITHUB_SHA" k8s/deploy.sh dev
+
+      - name: Smoke test through the Ingress
+        run: k8s/smoke-test.sh http://localhost:8088 "$GITHUB_SHA"
+
+      - name: Deployment summary
+        run: |
+          {
+            echo "### Deployed to dev"
+            echo "Commit \`$GITHUB_SHA\`, smoke test passed."
+            echo '```'
+            kubectl -n dev get pods -L app.kubernetes.io/version
+            kubectl -n dev rollout history deployment/url-shortener
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl -n dev get pods,svc,ingress -o wide || true
+          kubectl -n dev describe pods || true
+          kubectl -n dev logs deployment/url-shortener --all-containers --tail=100 || true
+          kubectl -n dev get events --sort-by=.lastTimestamp || true
+
+      - name: Destroy the cluster
+        if: always()
+        run: kind delete cluster --name shortener || true
