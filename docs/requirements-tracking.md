@@ -41,7 +41,14 @@ Progress against the requirements of the subject. ✅ done · 🟡 partly done �
 
 ## R4. Kubernetes deployment (3 pts)
 
-⬜ To do: Deployment, Service, ConfigMap, Secret; liveness (`/health`) and readiness (`/ready`) probes; requests and limits; 2 replicas, rolling update; hybrid / multi-cloud explanation in the README; traceability (image tag = commit SHA, already in place in the CI).
+| Item | Status | Notes |
+|---|---|---|
+| Deployment, Service, ConfigMap, Secret | ✅ | `k8s/base/` (Kustomize); Secret generated from the git-ignored `k8s/overlays/dev/secret.env` |
+| Liveness and readiness probes | ✅ | API `/health` and `/ready`, frontend `/healthz`, PostgreSQL `pg_isready` |
+| Resource requests and limits | ✅ | on every container |
+| 2 replicas, rolling update | ✅ | API and frontend; `maxUnavailable: 0`, tested with no failed request under load |
+| Hybrid / multi-cloud explanation | ✅ | README, "Extending to a hybrid or multi-cloud setup" |
+| Traceability, rollout history | ✅ | `k8s/deploy.sh`: image tag = commit SHA, `change-cause` annotation, `rollout undo` tested |
 
 ## R5. Infrastructure as Code (3 pts)
 

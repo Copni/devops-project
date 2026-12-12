@@ -1,8 +1,29 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: url-shortener
+      app.kubernetes.io/managed-by: kustomize
+
 resources:
-  - configmap.yaml
   - postgres.yaml
   - deployment.yaml
   - service.yaml
+  - frontend.yaml
+  - ingress.yaml
+
+# Generated ConfigMap: its name gets a content hash, so a configuration change
+# rolls the pods that use it. Overlays add or override keys (behavior: merge).
+# The password is not here: it comes from the postgres-secret Secret, generated
+# by each overlay from a file that is never committed.
+configMapGenerator:
+  - name: shortener-config
+    literals:
+      - APP_ENV=development
+      - BASE_URL=http://localhost:8000
+      - LOG_LEVEL=INFO
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=urlshortener
+      - POSTGRES_USER=urlshortener
