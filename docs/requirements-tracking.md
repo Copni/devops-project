@@ -68,7 +68,10 @@ planning, and a create/smoke-test/destroy cycle.
 
 ## R7. Incident and postmortem (3 pts)
 
-🟡 `docs/runbook.md` covers four failure scenarios (errors, latency, service unavailable, database). Fault injection is ready (`FAULT_ERROR_RATIO`, `FAULT_DELAY_MAX_SECONDS`). To do: run the incident, `incident-timeline.md`, `postmortem.md`.
+✅ A Kind drill injected HTTP 500 responses, triggered FastBurn and verified
+recovery after a rollback. See the [incident timeline](incident-timeline.md),
+the [postmortem](postmortem.md), and the [runbook](runbook.md) covering four
+failure scenarios.
 
 ## R8. Documentation and reproducibility (1 pt)
 
