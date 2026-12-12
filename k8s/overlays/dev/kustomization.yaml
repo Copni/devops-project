@@ -4,4 +4,19 @@ kind: Kustomization
 namespace: dev
 
 resources:
+  - namespace.yaml
   - ../../base
+
+configMapGenerator:
+  - name: shortener-config
+    behavior: merge
+    literals:
+      # Public URL of the Ingress on the local kind cluster (k8s/kind-config.yaml).
+      - BASE_URL=http://localhost:8088
+
+# Kubernetes Secret built from secret.env, which is git-ignored.
+# Create it first: cp secret.env.example secret.env (then set the password).
+secretGenerator:
+  - name: postgres-secret
+    envs:
+      - secret.env

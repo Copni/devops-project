@@ -1,0 +1,18 @@
+# Local cluster: kind create cluster --config k8s/kind-config.yaml
+# The Ingress controller listens on port 80 of the node, published on
+# http://localhost:8088 (8080 is left to docker compose).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: shortener
+nodes:
+  - role: control-plane
+    kubeadmConfigPatches:
+      - |
+        kind: InitConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "ingress-ready=true"
+    extraPortMappings:
+      - containerPort: 80
+        hostPort: 8088
+        protocol: TCP

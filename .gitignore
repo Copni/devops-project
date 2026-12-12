@@ -49,3 +49,7 @@ coverage.xml
 node_modules/
 app/frontend/dist/
 app/frontend/coverage/
+
+# Kubernetes
+secret.env
+k8s/.deploy/

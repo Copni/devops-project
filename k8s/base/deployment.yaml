@@ -2,15 +2,20 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: url-shortener
+  labels:
+    app: url-shortener
+    app.kubernetes.io/component: api
 spec:
   replicas: 2
 
+  # Kept ReplicaSets = rollout history usable by `kubectl rollout undo`.
   revisionHistoryLimit: 5
 
   selector:
     matchLabels:
       app: url-shortener
 
+  # Zero downtime: a new pod must be ready before an old one is removed.
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -21,11 +26,18 @@ spec:
     metadata:
       labels:
         app: url-shortener
+        app.kubernetes.io/component: api
 
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+
       containers:
         - name: api
-          image: url-shortener:local
+          # The tag is replaced by k8s/deploy.sh with the commit SHA built by the CI.
+          image: ghcr.io/copni/devops-project:set-by-deploy-script
           imagePullPolicy: IfNotPresent
 
           ports:
@@ -49,23 +61,30 @@ spec:
           startupProbe:
             httpGet:
               path: /health
-              port: 8000
+              port: http
             periodSeconds: 3
             failureThreshold: 30
 
           livenessProbe:
             httpGet:
               path: /health
-              port: 8000
+              port: http
             periodSeconds: 10
             failureThreshold: 3
 
           readinessProbe:
             httpGet:
               path: /ready
-              port: 8000
+              port: http
             periodSeconds: 5
             failureThreshold: 2
+
+          # Lets the Ingress stop routing to the pod before it shuts down,
+          # so a rolling update drops no request.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
 
           securityContext:
             runAsNonRoot: true
