@@ -28,7 +28,7 @@ Progress against the requirements of the subject. ✅ done · 🟡 partly done �
 | Static analysis / lint | ✅ | ruff, hadolint |
 | Security scan (dependencies and image) | ✅ | Trivy `fs` and `image` |
 | Image push with immutable tag (commit SHA) | ✅ | `ghcr.io/copni/devops-project:<sha>`, on `main` only |
-| Automated deployment to one environment | ⬜ | needs `k8s/` and `infra/` |
+| Automated deployment to one environment | 🟡 | Terraform deploys a disposable API/PostgreSQL preview in CI. The full `dev` stack is deployed with `k8s/deploy.sh`. |
 | Pipeline fails on test or critical scan failure | ✅ | CRITICAL vulnerabilities fail the build; add the jobs as required checks on `main` |
 
 ## R3. Containerization (1 pt)
@@ -52,7 +52,10 @@ Progress against the requirements of the subject. ✅ done · 🟡 partly done �
 
 ## R5. Infrastructure as Code (3 pts)
 
-⬜ To do: Terraform in `infra/` (cluster, namespace, supporting resources), variables, outputs, state approach, `validate` and `plan` in the pipeline, ephemeral environment.
+Terraform provisions the Kind cluster and a disposable API/PostgreSQL
+environment. Inputs, outputs, and local state are documented in
+[infra/README.md](../infra/README.md). The Terraform workflow runs validation,
+planning, and a create/smoke-test/destroy cycle.
 
 ## R6. Observability (3 pts)
 
@@ -64,7 +67,7 @@ Progress against the requirements of the subject. ✅ done · 🟡 partly done �
 
 ## R8. Documentation and reproducibility (1 pt)
 
-🟡 README with purpose, architecture diagram, prerequisites, how to run. To do: how to deploy and how to destroy, once R4 and R5 exist.
+🟡 The README covers setup, deployment and teardown for Kubernetes and the Terraform preview. Complete the end-to-end instructions with the monitoring and incident exercises.
 
 ## Submission
 

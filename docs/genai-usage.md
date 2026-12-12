@@ -8,6 +8,8 @@ Claude Code (Anthropic), model Claude Opus 5.5, run from VS Code on a team membe
 
 Commits produced with it carry the trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
+OpenAI Codex was used for the Terraform provisioning, CI, and documentation.
+
 ## Usage log
 
 | Date | Task | What the AI produced | What the team did |
@@ -17,6 +19,7 @@ Commits produced with it carry the trailer `Co-Authored-By: Claude Opus 5.5 <nor
 | 2026-12-08 | Backend (PR #2) | FastAPI code, unit tests, Dockerfile, `docker-compose.yml`, `app/shortener/README.md` | Chose Python and PostgreSQL; asked for local tests with Docker; reviewed and merged the PR |
 | 2026-12-08 | CI pipeline (PR #3) | `.github/workflows/ci.yml`; base image update to `python:3.13.18-slim-trixie` | Asked for the pipeline in two steps; set up branch protection on `main`; review pending |
 | 2026-12-08 | Documentation | README restructuring and the files in `docs/` | Review pending |
+| 2026-12-12 | Terraform preview | Kind cluster and Kubernetes preview configuration, CI, and setup documentation | Chose the local lab approach and a feature branch for review |
 
 ## How the output was checked
 
@@ -26,3 +29,4 @@ Commits produced with it carry the trailer `Co-Authored-By: Claude Opus 5.5 <nor
   - manual tests against a real PostgreSQL with Docker Compose: every endpoint, 1,000 links created concurrently, behaviour while the database is stopped;
   - Trivy scans of the dependencies and of the image.
 - Facts in the documentation (measured behaviour, scan results) come from these runs, not from assumptions.
+- Terraform changes were checked with `terraform fmt`, `terraform validate`, and the local cluster plan. The preview lifecycle is exercised by GitHub Actions.

@@ -1,0 +1,192 @@
+name: Terraform preview
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'infra/**'
+      - 'app/shortener/**'
+      - 'app/requirements.txt'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'k8s/**'
+      - '.github/workflows/terraform.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TERRAFORM_VERSION: "1.11.4"
+
+jobs:
+  validate-plan:
+    name: Terraform validate, plan and scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: Check formatting and validate
+        run: |
+          terraform fmt -check -recursive infra
+          for root in infra/cluster infra/preview; do
+            terraform -chdir="$root" init -backend=false -input=false -lockfile=readonly
+            terraform -chdir="$root" validate -no-color
+          done
+      - name: Plan Kind cluster
+        run: |
+          export TF_VAR_kubeconfig_path="$RUNNER_TEMP/kubeconfig.yaml"
+          terraform -chdir=infra/cluster init -input=false -lockfile=readonly
+          terraform -chdir=infra/cluster plan -input=false -no-color
+      - name: Scan Terraform configuration
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: infra
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+  preview:
+    name: Deploy and destroy Kind preview
+    needs: validate-plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      KIND_VERSION: v0.33.0
+      TF_VAR_cluster_name: "devops-preview-${{ github.run_id }}-${{ github.run_attempt }}"
+      TF_VAR_pr_number: "${{ github.event.pull_request.number || github.run_number }}"
+      TF_VAR_api_image: "url-shortener:${{ github.sha }}"
+      TF_VAR_owner: devops-project
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: v1.34.11
+      - name: Install Kind CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/kubernetes-sigs/kind/releases/download/$KIND_VERSION"
+          curl --retry 3 -fsSLO "$base/kind-linux-amd64"
+          curl --retry 3 -fsSLO "$base/kind-linux-amd64.sha256sum"
+          sha256sum --check kind-linux-amd64.sha256sum
+          mkdir -p "$RUNNER_TEMP/bin"
+          install -m 0755 kind-linux-amd64 "$RUNNER_TEMP/bin/kind"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Set preview inputs
+        run: |
+          echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig.yaml" >> "$GITHUB_ENV"
+          echo "TF_VAR_kubeconfig_path=$RUNNER_TEMP/kubeconfig.yaml" >> "$GITHUB_ENV"
+          echo "TF_VAR_kube_context=kind-$TF_VAR_cluster_name" >> "$GITHUB_ENV"
+          echo "TF_VAR_expires=$(date -u -d tomorrow +%F)" >> "$GITHUB_ENV"
+      - name: Create Kind cluster
+        run: |
+          terraform -chdir=infra/cluster init -input=false -lockfile=readonly
+          terraform -chdir=infra/cluster apply -input=false -auto-approve -no-color
+      - name: Build and load the API image
+        run: |
+          docker build --build-arg "APP_VERSION=$GITHUB_SHA" -t "$TF_VAR_api_image" .
+          kind load docker-image --name "$TF_VAR_cluster_name" "$TF_VAR_api_image"
+      - name: Plan and deploy the preview
+        run: |
+          terraform -chdir=infra/preview init -input=false -lockfile=readonly
+          terraform -chdir=infra/preview plan -input=false -no-color -out="$RUNNER_TEMP/preview.tfplan"
+          terraform -chdir=infra/preview apply -input=false -no-color "$RUNNER_TEMP/preview.tfplan"
+      - name: Smoke-test PostgreSQL and the API
+        run: |
+          namespace=$(terraform -chdir=infra/preview output -raw namespace)
+          service=$(terraform -chdir=infra/preview output -raw api_service)
+          kubectl --context "$TF_VAR_kube_context" -n "$namespace" rollout status statefulset/postgres --timeout=2m
+          kubectl --context "$TF_VAR_kube_context" -n "$namespace" rollout status deployment/url-shortener --timeout=2m
+          kubectl --context "$TF_VAR_kube_context" -n "$namespace" port-forward "svc/$service" 8000:80 &
+          forward_pid=$!
+          trap 'kill "$forward_pid" 2>/dev/null || true' EXIT
+          python3 - <<'PY'
+          import json
+          import os
+          import time
+          from http.client import HTTPConnection
+
+          def request(method, path, body=None):
+              connection = HTTPConnection("127.0.0.1", 8000, timeout=5)
+              try:
+                  connection.request(method, path, body, {"Content-Type": "application/json"})
+                  response = connection.getresponse()
+                  return response.status, response.getheader("Location"), response.read()
+              finally:
+                  connection.close()
+
+          for attempt in range(30):
+              try:
+                  status, _, body = request("GET", "/health")
+                  if status == 200:
+                      break
+              except OSError:
+                  pass
+              time.sleep(1)
+          else:
+              raise SystemExit("API never became healthy")
+
+          assert json.loads(body)["version"] == os.environ["GITHUB_SHA"]
+          assert request("GET", "/ready")[0] == 200
+          target = "https://example.com/terraform-preview"
+          status, _, body = request("POST", "/api/shorten", json.dumps({"url": target}))
+          assert status == 201, body
+          link = json.loads(body)
+          assert link["short_url"] == f"http://localhost:8000/{link['code']}"
+          status, location, _ = request("GET", f"/{link['code']}")
+          assert (status, location) == (302, target), (status, location)
+          print("Preview health, readiness, link creation and redirect passed.")
+          PY
+      - name: Destroy preview and verify storage cleanup
+        if: always()
+        run: |
+          state=infra/preview/terraform.tfstate
+          [[ -s "$state" ]] || exit 0
+          namespace="pr-$TF_VAR_pr_number"
+          kubectl=(kubectl --context "$TF_VAR_kube_context")
+          probe_status=0
+          volumes=$("${kubectl[@]}" get pv -o json | jq -r --arg ns "$namespace" '.items[] | select(.spec.claimRef.namespace == $ns) | .metadata.name') || probe_status=$?
+          terraform -chdir=infra/preview destroy -input=false -auto-approve -no-color
+          remaining=$("${kubectl[@]}" get namespace "$namespace" --ignore-not-found -o name)
+          [[ -z "$remaining" ]]
+          while IFS= read -r volume; do
+            if [[ -n "$volume" ]]; then
+              "${kubectl[@]}" wait --for=delete "pv/$volume" --timeout=2m
+            fi
+          done <<< "$volumes"
+          exit "$probe_status"
+      - name: Destroy Kind cluster
+        if: always()
+        run: |
+          destroy_status=0
+          if [[ -s infra/cluster/terraform.tfstate ]]; then
+            terraform -chdir=infra/cluster destroy -input=false -auto-approve -no-color || destroy_status=$?
+          fi
+          if command -v kind >/dev/null; then
+            clusters=$(kind get clusters)
+            if grep -Fxq "$TF_VAR_cluster_name" <<< "$clusters"; then
+              kind delete cluster --name "$TF_VAR_cluster_name"
+              clusters=$(kind get clusters)
+            fi
+            if grep -Fxq "$TF_VAR_cluster_name" <<< "$clusters"; then
+              exit 1
+            fi
+          fi
+          exit "$destroy_status"

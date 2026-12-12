@@ -2,7 +2,7 @@
 
 ST2DCE project: a small URL shortener used as the workload for a complete DevOps toolchain (CI/CD, containers, Kubernetes, Terraform, observability, incident management). The application is deliberately simple; the work is on how it is built, shipped and operated.
 
-> **Status:** the application, its container images, the CI pipeline and the Kubernetes deployment are done. Terraform, monitoring and the incident are in progress: see [docs/requirements-tracking.md](docs/requirements-tracking.md).
+> **Status:** the application, CI, Kubernetes deployment manifests, and Terraform preview are in place. See [docs/requirements-tracking.md](docs/requirements-tracking.md) for the monitoring and incident work.
 
 ## Architecture
 
@@ -32,7 +32,7 @@ Dockerfile            multi-stage, non-root image
 docker-compose.yml    local stack: API + PostgreSQL
 .github/workflows/    CI pipeline
 k8s/                  Kubernetes manifests (Kustomize) and deploy script
-infra/                Terraform (to do)
+infra/                Terraform for Kind and ephemeral previews
 monitoring/           Prometheus, Grafana, Loki configuration (to do)
 load-tests/           k6 scripts (to do)
 docs/                 architecture, contributing guide, GenAI declaration
@@ -45,6 +45,7 @@ docs/                 architecture, contributing guide, GenAI declaration
 | Docker + Docker Compose | 28 / v2.40 | running the stack locally, building the image |
 | Python | 3.13 | running tests and linters without Docker |
 | kubectl, kind | 1.34 / 0.33 | deploying on Kubernetes |
+| Terraform | 1.11.4 | provisioning the preview cluster and namespace |
 | Git | any recent | |
 
 ## Run locally
@@ -182,9 +183,18 @@ The design only relies on portable Kubernetes APIs, so the same manifests can ru
 - **Data.** The database is the only stateful part. In production it moves out of the cluster to a managed PostgreSQL (RDS, Cloud SQL, Azure Database) with cross-region read replicas. Only `POSTGRES_HOST` in the overlay's ConfigMap changes. One cloud owns the primary for writes.
 - **Secrets.** The `secret.env` file is replaced by a secret manager per cloud (AWS Secrets Manager, Vault...) synchronised into the same `postgres-secret` by External Secrets Operator, so the Deployments do not change.
 - **Ingress.** The Ingress resource is controller-agnostic: each cluster can use its own controller (cloud load balancer, Traefik, Gateway API). Note that the ingress-nginx project used locally is retired upstream; it is only a local test controller here.
-- **Delivery and operations.** The cluster, namespaces and DNS are created by Terraform with one module per provider (see `infra/`). The CI deploys the same SHA to every cluster, or a GitOps tool such as Argo CD syncs each cluster from its overlay. Prometheus and Loki in each cluster send data to a central Grafana, so all clusters are monitored in one place.
+- **Delivery and operations.** In a multi-cloud setup, Terraform modules could provision each provider's cluster, namespaces and DNS. CI could deploy the same SHA to every cluster, or a GitOps tool could sync each cluster from its overlay. Prometheus and Loki could send data from each cluster to a central Grafana.
 
-Terraform infrastructure and the ephemeral environment (R5) are still to do: for now the cluster is created with kind.
+## Terraform preview
+
+The Terraform preview deploys the FastAPI backend and PostgreSQL on a
+single-node Kind cluster. Terraform manages the cluster and each
+`pr-<number>` namespace in separate states. GitHub Actions validates, plans,
+and scans the infrastructure, then creates the preview, checks the API,
+and destroys the preview and cluster at the end of the run.
+
+See the [Terraform run instructions](infra/README.md) for prerequisites,
+Bash and PowerShell commands, and state and cleanup details.
 
 ## Documentation
 
