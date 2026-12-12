@@ -1,7 +1,73 @@
-# devops-project
-## Backend (URL shortener API)
+# URL Shortener: DevOps project
 
-Python 3.13 / FastAPI / SQLAlchemy / PostgreSQL. Source in `app/shortener/`, tests in `app/tests/`.
+ST2DCE project: a small URL shortener used as the workload for a complete DevOps toolchain (CI/CD, containers, Kubernetes, Terraform, observability, incident management). The application is deliberately simple; the work is on how it is built, shipped and operated.
+
+> **Status:** the application, its container images, the CI pipeline and the Kubernetes deployment are done. Terraform, monitoring and the incident are in progress: see [docs/requirements-tracking.md](docs/requirements-tracking.md).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    user([Client]) -->|"POST /api/shorten<br/>GET /{code}"| api["shortener API<br/>FastAPI, Python 3.13"]
+    api -->|SQLAlchemy / psycopg| db[(PostgreSQL 17)]
+    prom[Prometheus] -.->|scrape /metrics| api
+    logs[Log collector] -.->|stdout, JSON| api
+
+    subgraph CI ["GitHub Actions"]
+      lint[Lint] --> image
+      tests[Unit tests] --> image
+      scan[Dependency scan] --> image
+      image["Build, scan,<br/>smoke test, push"]
+    end
+    image -->|"ghcr.io/copni/devops-project:SHA"| registry[(GHCR)]
+```
+
+Two components: a stateless API and a PostgreSQL database. Details and design decisions: [docs/architecture.md](docs/architecture.md).
+
+## Repository layout
+
+```
+app/                  application (Python package shortener/, unit tests, dependencies)
+Dockerfile            multi-stage, non-root image
+docker-compose.yml    local stack: API + PostgreSQL
+.github/workflows/    CI pipeline
+k8s/                  Kubernetes manifests (Kustomize) and deploy script
+infra/                Terraform (to do)
+monitoring/           Prometheus, Grafana, Loki configuration (to do)
+load-tests/           k6 scripts (to do)
+docs/                 architecture, contributing guide, GenAI declaration
+```
+
+## Prerequisites
+
+| Tool | Version used | Needed for |
+|---|---|---|
+| Docker + Docker Compose | 28 / v2.40 | running the stack locally, building the image |
+| Python | 3.13 | running tests and linters without Docker |
+| kubectl, kind | 1.34 / 0.33 | deploying on Kubernetes |
+| Git | any recent | |
+
+## Run locally
+
+```bash
+cp .env.example .env          # then set POSTGRES_PASSWORD
+docker compose up --build
+```
+
+Then:
+
+```bash
+curl -X POST localhost:8000/api/shorten -H "Content-Type: application/json" \
+     -d '{"url":"https://example.com/page/1"}'
+# {"code":"bewZdrF","short_url":"http://localhost:8000/bewZdrF",...}
+
+curl -i localhost:8000/bewZdrF          # 302, Location: https://example.com/page/1
+curl localhost:8000/api/links/bewZdrF   # click count
+```
+
+OpenAPI UI: <http://localhost:8000/docs>. Stop with `docker compose down` (add `-v` to delete the database volume).
+
+### Endpoints
 
 | Endpoint | Description |
 |---|---|
@@ -13,17 +79,11 @@ Python 3.13 / FastAPI / SQLAlchemy / PostgreSQL. Source in `app/shortener/`, tes
 | `GET /metrics` | Prometheus metrics |
 | `GET /docs` | OpenAPI UI |
 
-Logs are JSON lines on stdout. Configuration comes from environment variables (see `.env.example`).
+Logs are JSON lines on stdout. Configuration comes from environment variables (see `.env.example` and [app/shortener/README.md](app/shortener/README.md)).
 
-### Run locally with Docker
+## Lint and tests
 
-```bash
-cp .env.example .env          # then set POSTGRES_PASSWORD
-docker compose up --build
-curl -X POST localhost:8000/api/shorten -H "Content-Type: application/json" -d '{"url":"https://example.com"}'
-```
-
-### Lint and tests (no database needed: tests use in-memory SQLite)
+No database needed: unit tests use in-memory SQLite.
 
 ```bash
 cd app
@@ -46,7 +106,7 @@ GitHub Actions workflow in `.github/workflows/ci.yml`, run on every pull request
 
 The image job only runs if the three other jobs pass, and it only pushes on `main`. Pull requests build and scan the image without pushing it. HIGH vulnerabilities are reported in the logs but do not fail the build. Images are only tagged with the full commit SHA (no `latest`), so every deployed image points to exactly one commit (`org.opencontainers.image.revision` label).
 
-## Kubernetes deployment
+## Deploy on Kubernetes
 
 Manifests in `k8s/`, assembled with Kustomize (built into `kubectl`):
 
@@ -123,3 +183,15 @@ The design only relies on portable Kubernetes APIs, so the same manifests can ru
 - **Secrets.** The `secret.env` file is replaced by a secret manager per cloud (AWS Secrets Manager, Vault...) synchronised into the same `postgres-secret` by External Secrets Operator, so the Deployments do not change.
 - **Ingress.** The Ingress resource is controller-agnostic: each cluster can use its own controller (cloud load balancer, Traefik, Gateway API). Note that the ingress-nginx project used locally is retired upstream; it is only a local test controller here.
 - **Delivery and operations.** The cluster, namespaces and DNS are created by Terraform with one module per provider (see `infra/`). The CI deploys the same SHA to every cluster, or a GitOps tool such as Argo CD syncs each cluster from its overlay. Prometheus and Loki in each cluster send data to a central Grafana, so all clusters are monitored in one place.
+
+Terraform infrastructure and the ephemeral environment (R5) are still to do: for now the cluster is created with kind.
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | components, data model, design decisions |
+| [docs/contributing.md](docs/contributing.md) | branching strategy, commits, pull requests |
+| [docs/requirements-tracking.md](docs/requirements-tracking.md) | progress against requirements R1 to R8 |
+| [docs/genai-usage.md](docs/genai-usage.md) | GenAI usage declaration |
+| [app/shortener/README.md](app/shortener/README.md) | application internals: configuration, metrics, logs |
