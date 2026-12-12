@@ -1,0 +1,45 @@
+# kube-prometheus-stack (Prometheus, Alertmanager, Grafana, operator,
+# kube-state-metrics, node-exporter), sized for a single-node kind cluster.
+
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    resources:
+      requests: { cpu: 200m, memory: 512Mi }
+      limits: { memory: 1Gi }
+    # Only pick up ServiceMonitors and PrometheusRules labelled
+    # release=monitoring (the ones in monitoring/k8s/), as in the lab.
+    serviceMonitorSelectorNilUsesHelmValues: true
+    ruleSelectorNilUsesHelmValues: true
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 128Mi }
+
+grafana:
+  # Dashboards are ConfigMaps labelled grafana_dashboard=1 (sidecar), so they
+  # are versioned in monitoring/dashboards/ and provisioned automatically.
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.monitoring.svc:3100
+      jsonData:
+        maxLines: 1000
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 512Mi } # 256Mi gets Grafana 13 OOM-killed at startup
+
+# Control-plane components are not reachable for scraping on kind.
+kubeEtcd: { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }

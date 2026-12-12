@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     code_length: int = 7
 
+    # Fault injection for alerting demos and incident drills, off by default.
+    # Applies to application routes only (not /health, /ready, /metrics).
+    fault_error_ratio: float = 0.0  # share of requests answered with HTTP 500
+    fault_delay_max_seconds: float = 0.0  # random extra latency, 0 to this value
+
     postgres_host: str = "localhost"
     postgres_port: int = 5432
     postgres_db: str = "urlshortener"

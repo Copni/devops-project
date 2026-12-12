@@ -80,3 +80,28 @@ def test_many_links_are_unique_and_resolve(client):
 def test_request_id_header(client):
     response = client.get("/health", headers={"x-request-id": "abc123"})
     assert response.headers["x-request-id"] == "abc123"
+
+
+def test_fault_injection_off_by_default(client):
+    assert client.get("/api/links/abcdefg").status_code == 404
+
+
+def test_fault_injection_returns_500(client, monkeypatch):
+    from shortener import main
+
+    monkeypatch.setattr(main.settings, "fault_error_ratio", 1.0)
+    response = client.post("/api/shorten", json={"url": "https://example.com"})
+    assert response.status_code == 500
+    assert response.json() == {"detail": "injected fault"}
+    # Ops endpoints are never affected, so probes keep the pods in service.
+    assert client.get("/health").status_code == 200
+    assert client.get("/ready").status_code == 200
+    metrics = client.get("/metrics").text
+    assert 'handler="/api/shorten",method="POST",status="5xx"' in metrics
+
+
+def test_fault_injection_delay(client, monkeypatch):
+    from shortener import main
+
+    monkeypatch.setattr(main.settings, "fault_delay_max_seconds", 0.05)
+    assert client.get("/api/links/abcdefg").status_code == 404

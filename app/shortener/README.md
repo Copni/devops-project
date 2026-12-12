@@ -46,6 +46,8 @@ All settings are environment variables (case-insensitive). A `.env` file in the 
 | `LOG_LEVEL` | `INFO` | Python log level |
 | `APP_ENV` | `development` | Environment name |
 | `APP_VERSION` | `dev` | Shown by `/health`; set to the commit SHA at image build (`--build-arg APP_VERSION=...`) |
+| `FAULT_ERROR_RATIO` | `0` | Fault injection: share of requests (0 to 1) answered with HTTP 500. Never applied to `/health`, `/ready`, `/metrics` |
+| `FAULT_DELAY_MAX_SECONDS` | `0` | Fault injection: random extra latency, between 0 and this value |
 
 ## Database
 

@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import random
 import secrets
 import string
 import time
@@ -56,6 +58,23 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="URL Shortener", version=__version__, lifespan=lifespan)
 
 
+OPS_PATHS = ("/health", "/ready", "/metrics")
+
+
+# Registered before log_requests, so it runs inside it: injected faults are
+# logged and counted in the metrics like real ones.
+@app.middleware("http")
+async def inject_faults(request: Request, call_next):
+    if request.url.path in OPS_PATHS:
+        return await call_next(request)
+    if settings.fault_delay_max_seconds > 0:
+        await asyncio.sleep(random.uniform(0, settings.fault_delay_max_seconds))  # noqa: S311
+    if settings.fault_error_ratio > 0 and random.random() < settings.fault_error_ratio:  # noqa: S311
+        logger.warning("injected fault", extra={"path": request.url.path})
+        return JSONResponse({"detail": "injected fault"}, status_code=500)
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
     request_id = request.headers.get("x-request-id", uuid.uuid4().hex)
@@ -70,7 +89,7 @@ async def log_requests(request: Request, call_next):
         response = JSONResponse({"detail": "internal error"}, status_code=500)
     duration_ms = round((time.perf_counter() - start) * 1000, 2)
     response.headers["x-request-id"] = request_id
-    if request.url.path not in ("/health", "/ready", "/metrics"):
+    if request.url.path not in OPS_PATHS:
         logger.info(
             "request",
             extra={

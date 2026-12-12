@@ -1,0 +1,104 @@
+# SLOs (see monitoring/README.md):
+#   Availability: 99% of requests answered without a 5xx, over 30 days
+#                 -> error budget = 1% of requests.
+#   Latency:      95th percentile under 500 ms.
+# Alerts are symptom-based: what users see (errors, latency, no service),
+# not causes such as CPU. Error budget alerts use multi-window burn rates
+# (Google SRE workbook): fast burn pages, slow burn opens a ticket.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: url-shortener
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: url-shortener.sli
+      interval: 30s
+      rules:
+        - record: shortener:requests:rate5m
+          expr: sum by (namespace) (rate(http_requests_total{job="url-shortener"}[5m]))
+
+        # Error ratios over the burn-rate windows. "or vector(0)" keeps the
+        # series at 0 when no 5xx has ever been returned.
+        - record: shortener:errors:ratio_rate5m
+          expr: |
+            (sum by (namespace) (rate(http_requests_total{job="url-shortener", status="5xx"}[5m]))
+              or sum by (namespace) (rate(http_requests_total{job="url-shortener"}[5m])) * 0)
+            / sum by (namespace) (rate(http_requests_total{job="url-shortener"}[5m]))
+        - record: shortener:errors:ratio_rate30m
+          expr: |
+            (sum by (namespace) (rate(http_requests_total{job="url-shortener", status="5xx"}[30m]))
+              or sum by (namespace) (rate(http_requests_total{job="url-shortener"}[30m])) * 0)
+            / sum by (namespace) (rate(http_requests_total{job="url-shortener"}[30m]))
+        - record: shortener:errors:ratio_rate1h
+          expr: |
+            (sum by (namespace) (rate(http_requests_total{job="url-shortener", status="5xx"}[1h]))
+              or sum by (namespace) (rate(http_requests_total{job="url-shortener"}[1h])) * 0)
+            / sum by (namespace) (rate(http_requests_total{job="url-shortener"}[1h]))
+        - record: shortener:errors:ratio_rate6h
+          expr: |
+            (sum by (namespace) (rate(http_requests_total{job="url-shortener", status="5xx"}[6h]))
+              or sum by (namespace) (rate(http_requests_total{job="url-shortener"}[6h])) * 0)
+            / sum by (namespace) (rate(http_requests_total{job="url-shortener"}[6h]))
+        - record: shortener:errors:ratio_rate30d
+          expr: |
+            (sum by (namespace) (increase(http_requests_total{job="url-shortener", status="5xx"}[30d]))
+              or sum by (namespace) (increase(http_requests_total{job="url-shortener"}[30d])) * 0)
+            / sum by (namespace) (increase(http_requests_total{job="url-shortener"}[30d]))
+
+        - record: shortener:latency:p95_5m
+          expr: |
+            histogram_quantile(0.95,
+              sum by (namespace, le) (rate(http_request_duration_highr_seconds_bucket{job="url-shortener"}[5m])))
+
+    - name: url-shortener.alerts
+      rules:
+        - alert: ShortenerErrorBudgetFastBurn
+          # 14.4x the budget rate: 2% of the 30-day budget burnt in 1 hour.
+          expr: |
+            shortener:errors:ratio_rate1h > (14.4 * 0.01)
+            and shortener:errors:ratio_rate5m > (14.4 * 0.01)
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "URL shortener ({{ $labels.namespace }}): {{ $value | humanizePercentage }} of requests fail"
+            description: "The error budget of the 99% availability SLO is burning 14.4 times too fast. At this rate it is gone in about 2 days."
+            runbook_url: "https://github.com/Copni/devops-project/blob/main/docs/runbook.md#high-error-rate"
+
+        - alert: ShortenerErrorBudgetSlowBurn
+          # 6x the budget rate: 5% of the 30-day budget burnt in 6 hours.
+          expr: |
+            shortener:errors:ratio_rate6h > (6 * 0.01)
+            and shortener:errors:ratio_rate30m > (6 * 0.01)
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "URL shortener ({{ $labels.namespace }}): sustained error rate of {{ $value | humanizePercentage }}"
+            description: "The error budget of the 99% availability SLO is burning 6 times too fast."
+            runbook_url: "https://github.com/Copni/devops-project/blob/main/docs/runbook.md#high-error-rate"
+
+        - alert: ShortenerHighLatency
+          expr: shortener:latency:p95_5m > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "URL shortener ({{ $labels.namespace }}): p95 latency is {{ $value | humanizeDuration }}"
+            description: "The 95th percentile latency is above the 500 ms objective."
+            runbook_url: "https://github.com/Copni/devops-project/blob/main/docs/runbook.md#high-latency"
+
+        - alert: ShortenerUnavailable
+          # No API pod can be scraped: the service is down for users.
+          expr: |
+            sum by (namespace) (up{job="url-shortener"}) == 0
+            or absent(up{job="url-shortener", namespace="dev"})
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "URL shortener ({{ $labels.namespace }}): no API pod is up"
+            description: "Prometheus cannot reach any API pod: users get errors from the Ingress."
+            runbook_url: "https://github.com/Copni/devops-project/blob/main/docs/runbook.md#service-unavailable"
