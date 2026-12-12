@@ -59,11 +59,16 @@ planning, and a create/smoke-test/destroy cycle.
 
 ## R6. Observability (3 pts)
 
-🟡 The application exposes metrics and JSON logs. To do: Prometheus, Grafana dashboard, two symptom-based alerts, SLO, Loki with documented queries.
+| Item | Status | Notes |
+|---|---|---|
+| Metrics collected, Grafana dashboard | ✅ | kube-prometheus-stack, `ServiceMonitor`; dashboard `monitoring/dashboards/url-shortener.json` (four golden signals, SLO, logs) |
+| Two symptom-based alerts | ✅ | four: error budget fast/slow burn, high latency, service unavailable (`monitoring/k8s/prometheus-rules.yaml`) |
+| SLO for at least one indicator | ✅ | availability 99% over 30 days, p95 latency < 500 ms, with recording rules and error budget |
+| Centralized logs with documented queries | ✅ | Loki + Alloy; LogQL queries in `monitoring/README.md` |
 
 ## R7. Incident and postmortem (3 pts)
 
-⬜ To do: inject a real fault on the deployed environment, `incident-timeline.md`, `postmortem.md`, `runbook.md` with at least two failure scenarios.
+🟡 `docs/runbook.md` covers four failure scenarios (errors, latency, service unavailable, database). Fault injection is ready (`FAULT_ERROR_RATIO`, `FAULT_DELAY_MAX_SECONDS`). To do: run the incident, `incident-timeline.md`, `postmortem.md`.
 
 ## R8. Documentation and reproducibility (1 pt)
 

@@ -2,7 +2,7 @@
 
 ST2DCE project: a small URL shortener used as the workload for a complete DevOps toolchain (CI/CD, containers, Kubernetes, Terraform, observability, incident management). The application is deliberately simple; the work is on how it is built, shipped and operated.
 
-> **Status:** the application, CI, Kubernetes deployment manifests, and Terraform preview are in place. See [docs/requirements-tracking.md](docs/requirements-tracking.md) for the monitoring and incident work.
+> **Status:** the application, CI, Kubernetes deployment manifests, Terraform preview and monitoring (metrics, dashboard, alerts, SLO, logs) are in place. See [docs/requirements-tracking.md](docs/requirements-tracking.md) for the incident work.
 
 ## Architecture
 
@@ -33,7 +33,7 @@ docker-compose.yml    local stack: API + PostgreSQL
 .github/workflows/    CI pipeline
 k8s/                  Kubernetes manifests (Kustomize) and deploy script
 infra/                Terraform for Kind and ephemeral previews
-monitoring/           Prometheus, Grafana, Loki configuration (to do)
+monitoring/           Prometheus, Grafana, Loki: Helm values, alert rules, dashboard
 load-tests/           k6 scripts (to do)
 docs/                 architecture, contributing guide, GenAI declaration
 ```
@@ -46,6 +46,7 @@ docs/                 architecture, contributing guide, GenAI declaration
 | Python | 3.13 | running tests and linters without Docker |
 | kubectl, kind | 1.34 / 0.33 | deploying on Kubernetes |
 | Terraform | 1.11.4 | provisioning the preview cluster and namespace |
+| Helm | 3.14+ | installing the monitoring stack |
 | Git | any recent | |
 
 ## Run locally
@@ -185,6 +186,23 @@ The design only relies on portable Kubernetes APIs, so the same manifests can ru
 - **Ingress.** The Ingress resource is controller-agnostic: each cluster can use its own controller (cloud load balancer, Traefik, Gateway API). Note that the ingress-nginx project used locally is retired upstream; it is only a local test controller here.
 - **Delivery and operations.** In a multi-cloud setup, Terraform modules could provision each provider's cluster, namespaces and DNS. CI could deploy the same SHA to every cluster, or a GitOps tool could sync each cluster from its overlay. Prometheus and Loki could send data from each cluster to a central Grafana.
 
+## Monitoring
+
+Prometheus, Alertmanager and Grafana (kube-prometheus-stack), Loki and Grafana Alloy for logs, installed in the `monitoring` namespace of the same cluster:
+
+```bash
+monitoring/install.sh                                              # after the application is deployed
+kubectl -n monitoring port-forward svc/monitoring-grafana 3001:80  # http://localhost:3001, user admin
+kubectl -n monitoring get secret monitoring-grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
+```
+
+- **Dashboard** "URL shortener: golden signals and SLO" (`monitoring/dashboards/url-shortener.json`): traffic, errors, latency, saturation, SLO and error budget, logs.
+- **SLOs:** 99% of requests without a 5xx over 30 days; p95 latency under 500 ms.
+- **Alerts** (symptom-based, each linked to [docs/runbook.md](docs/runbook.md)): error budget fast burn and slow burn, high latency, service unavailable.
+- **Logs:** JSON logs collected by Alloy into Loki, with example queries.
+
+Details, PromQL and LogQL queries, fault injection for alert demos: [monitoring/README.md](monitoring/README.md).
+
 ## Terraform preview
 
 The Terraform preview deploys the FastAPI backend and PostgreSQL on a
@@ -203,5 +221,7 @@ Bash and PowerShell commands, and state and cleanup details.
 | [docs/architecture.md](docs/architecture.md) | components, data model, design decisions |
 | [docs/contributing.md](docs/contributing.md) | branching strategy, commits, pull requests |
 | [docs/requirements-tracking.md](docs/requirements-tracking.md) | progress against requirements R1 to R8 |
+| [docs/runbook.md](docs/runbook.md) | what to do for each alert and failure scenario |
+| [monitoring/README.md](monitoring/README.md) | metrics, SLOs, alerts, dashboard, log queries |
 | [docs/genai-usage.md](docs/genai-usage.md) | GenAI usage declaration |
 | [app/shortener/README.md](app/shortener/README.md) | application internals: configuration, metrics, logs |

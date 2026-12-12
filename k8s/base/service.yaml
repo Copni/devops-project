@@ -3,6 +3,7 @@ kind: Service
 metadata:
   name: url-shortener
   labels:
+    app: url-shortener # selected by monitoring/k8s/servicemonitor.yaml
     app.kubernetes.io/component: api
 spec:
   type: ClusterIP

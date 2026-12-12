@@ -1,6 +1,8 @@
 # Single entry point, same routing as compose/gateway.conf:
 #   "/" and "/assets/*" -> frontend
-#   everything else     -> API (/api/*, /{code}, /health, /ready, /metrics)
+#   everything else     -> API (/api/*, /{code}, /health, /ready)
+# /metrics is sent to the frontend, which answers 404: metrics stay internal
+# (Prometheus scrapes the pods directly, not through the Ingress).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -11,6 +13,13 @@ spec:
     - http:
         paths:
           - path: /
+            pathType: Exact
+            backend:
+              service:
+                name: frontend
+                port:
+                  name: http
+          - path: /metrics
             pathType: Exact
             backend:
               service:

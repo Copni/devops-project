@@ -1,0 +1,17 @@
+# Prometheus discovers the API pods through their Service (port "http").
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: url-shortener
+  labels:
+    release: monitoring # selected by the kube-prometheus-stack release
+spec:
+  namespaceSelector:
+    any: true # every environment (dev, previews...) is scraped
+  selector:
+    matchLabels:
+      app: url-shortener
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
