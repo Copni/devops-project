@@ -1,12 +1,12 @@
 # Requirements tracking
 
-Progress against the requirements of the subject. ✅ done · 🟡 partly done · ⬜ to do.
+Progress against the requirements of the subject. ✅ complete · 🟡 partial · ⬜ outstanding.
 
 ## Application constraints
 
 | Constraint | Status | Where |
 |---|---|---|
-| At least two components | ✅ | API + PostgreSQL (`docker-compose.yml`) |
+| At least two components | ✅ | Vue frontend, FastAPI and PostgreSQL (`docker-compose.yml`) |
 | `/health` endpoint | ✅ | `/health` (liveness) and `/ready` (readiness) |
 | Metrics endpoint | ✅ | `/metrics`, Prometheus format |
 | Structured JSON logs on stdout | ✅ | `app/shortener/logging_config.py` |
@@ -28,8 +28,8 @@ Progress against the requirements of the subject. ✅ done · 🟡 partly done �
 | Static analysis / lint | ✅ | ruff, hadolint |
 | Security scan (dependencies and image) | ✅ | Trivy `fs` and `image` |
 | Image push with immutable tag (commit SHA) | ✅ | `ghcr.io/copni/devops-project:<sha>`, on `main` only |
-| Automated deployment to one environment | ✅ | `Deploy to dev and smoke test` job: every push to `main` deploys both images of the commit with `k8s/deploy.sh` to a Kind `dev` environment and runs `k8s/smoke-test.sh` through the Ingress. Terraform also deploys a disposable preview on pull requests. |
-| Pipeline fails on test or critical scan failure | ✅ | CRITICAL vulnerabilities fail the build; add the jobs as required checks on `main` |
+| Automated deployment to one environment | ✅ | After publishing both images on `main`, CI deploys and smoke-tests a temporary Kind `dev` environment. [PR #11](https://github.com/Copni/devops-project/pull/11) |
+| Pipeline fails on test or critical scan failure | ✅ | Failed tests, critical dependency findings and fixable critical image findings block the application pipeline. |
 
 ## R3. Containerization (1 pt)
 
@@ -46,7 +46,7 @@ Progress against the requirements of the subject. ✅ done · 🟡 partly done �
 | Deployment, Service, ConfigMap, Secret | ✅ | `k8s/base/` (Kustomize); Secret generated from the git-ignored `k8s/overlays/dev/secret.env` |
 | Liveness and readiness probes | ✅ | API `/health` and `/ready`, frontend `/healthz`, PostgreSQL `pg_isready` |
 | Resource requests and limits | ✅ | on every container |
-| 2 replicas, rolling update | ✅ | API and frontend; `maxUnavailable: 0`, tested with no failed request under load |
+| 2 replicas, rolling update | ✅ | API and frontend use `maxUnavailable: 0`. The Kind rollout test recorded no failed requests in its traffic sample. |
 | Hybrid / multi-cloud explanation | ✅ | README, "Extending to a hybrid or multi-cloud setup" |
 | Traceability, rollout history | ✅ | `k8s/deploy.sh`: image tag = commit SHA, `change-cause` annotation, `rollout undo` tested |
 
@@ -75,7 +75,7 @@ failure scenarios.
 
 ## R8. Documentation and reproducibility (1 pt)
 
-🟡 The README covers setup, deployment and teardown for Kubernetes and the Terraform preview. Complete the end-to-end instructions with the monitoring and incident exercises.
+The [README](../README.md) covers setup, deployment and teardown, and links to the monitoring, Terraform and incident guides.
 
 ## Submission
 
