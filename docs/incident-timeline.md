@@ -1,43 +1,43 @@
-# Chronologie R7 — hausse des HTTP 500
+# R7 incident timeline — spike in HTTP 500 responses
 
-Exercice du 12 décembre 2026 sur Kind (`kind-shortener`), namespace `dev`.
-API construite depuis `0ca4c996784c2b57377348ebdf4e5cf570392ae8`. Trafic
-synthétique envoyé via l'Ingress par `monitoring/traffic.sh`.
+The 12 December 2026 drill ran in the `dev` namespace on Kind
+(`kind-shortener`). The API image was built from commit
+`0ca4c996784c2b57377348ebdf4e5cf570392ae8`. The `monitoring/traffic.sh`
+script sent test traffic through the Ingress.
 
-| Heure UTC | Étape | Observation |
+| Time (UTC) | Event | Observation |
 |---|---|---|
-| 14:51:10 | Référence | Prometheus voit deux cibles API disponibles. Le lien témoin `iax0a1b` est créé (`201`) et redirige (`302`). La révision saine de l'API est `1`. |
-| 14:53:11 | Injection | Le taux de `5xx` sur cinq minutes est à 0 %. Le déploiement API reçoit `FAULT_ERROR_RATIO=0.5`. |
-| 14:53:37 | Premier échec constaté | La redirection du lien témoin renvoie un HTTP `500` via l'Ingress. Identifiant de requête `be933b00e1b0e9407ac030029c6ca872`. |
-| 14:54:54 | Alerte en attente | FastBurn est observée en `pending`. Prometheus indique un début à 14:54:23 UTC. Le ratio sur cinq minutes est de 15,5 % au moment du relevé. |
-| 14:56:54 | Alerte active | `ShortenerErrorBudgetFastBurn` passe à `firing` dans le relevé, 3 min 43 s après l'injection. Le ratio de `5xx` sur cinq minutes atteint 29,8 %. |
-| 14:57:07 | Mitigation | Le rollback cible la révision saine `1`. À ce stade, le contrôle du lien témoin a échantillonné 21 réponses HTTP `500`. |
-| 14:57:53 | Correction vérifiée | Les deux réplicas sont prêts et `FAULT_ERROR_RATIO` a disparu du modèle de pod. Le lien témoin redirige encore (`302`). Un nouveau lien est créé (`201`) et redirige (`302`). |
-| 14:57:54 | Confirmation par les logs | Loki retrouve le HTTP `500` du lien témoin à 14:53:37 avec le même identifiant de requête. |
-| 14:59:39 | Surveillance après rollback | FastBurn est encore en `firing` et le ratio glissant de cinq minutes affiche 44,9 %. La fenêtre inclut encore des requêtes de la période fautive. |
-| 15:02:37 | FastBurn résolue | L'alerte n'apparaît plus parmi les alertes actives de Prometheus. Le ratio de cinq minutes est encore à 8,4 % et SlowBurn est en `pending`. |
-| 15:03:26 | Clôture de l'incident | Le taux de `5xx` sur cinq minutes est revenu à 0 % et FastBurn reste inactive. Le parcours de création et de redirection a été validé après le rollback. |
+| 14:51:10 | Baseline | Prometheus reports two API targets up. Creating test link `iax0a1b` returns `201` and following it returns `302`. The healthy API revision is `1`. |
+| 14:53:11 | Fault injection | The five-minute `5xx` rate is 0%. The API Deployment receives `FAULT_ERROR_RATIO=0.5`. |
+| 14:53:37 | First observed failure | Following the test link through the Ingress returns HTTP `500`. Request ID: `be933b00e1b0e9407ac030029c6ca872`. |
+| 14:54:54 | Alert pending | FastBurn is observed in `pending`. Prometheus reports a start time of 14:54:23 UTC. The five-minute error rate is 15.5% at observation. |
+| 14:56:54 | Alert firing | `ShortenerErrorBudgetFastBurn` is observed in `firing`, 3 min 43 s after injection. The five-minute `5xx` rate reaches 29.8%. |
+| 14:57:07 | Mitigation | The rollback targets healthy revision `1`. By then, repeated checks of the test link have recorded 21 HTTP `500` responses. |
+| 14:57:53 | Recovery verified | Both replicas are ready and the pod template no longer contains `FAULT_ERROR_RATIO`. The original link still redirects (`302`). A new link can be created (`201`) and followed (`302`). |
+| 14:57:54 | Log correlation | Loki shows the HTTP `500` from 14:53:37 with the same request ID. |
+| 14:59:39 | Post-rollback monitoring | FastBurn is still `firing`. The rolling five-minute error rate is 44.9% because the window still includes requests from the faulty period. |
+| 15:02:37 | FastBurn resolves | FastBurn no longer appears in Prometheus's active alerts. The five-minute error rate is still 8.4% and SlowBurn is `pending`. |
+| 15:03:26 | Incident closed | The five-minute `5xx` rate has returned to 0% and FastBurn remains inactive. Link creation and redirection were verified after the rollback. |
 
-## Captures pendant l'incident
+## Screenshots
 
-- [Dashboard Grafana, 29,8 % de 5xx sur cinq minutes et une alerte active](evidence/r7/grafana-during-incident.png)
-- [FastBurn en état firing dans Prometheus](evidence/r7/prometheus-fastburn-firing.png)
+- [Grafana dashboard showing 29.8% 5xx over five minutes and one firing alert](evidence/r7/grafana-during-incident.png)
+- [FastBurn firing in Prometheus](evidence/r7/prometheus-fastburn-firing.png)
 
-Requête LogQL utilisée pour corréler le HTTP `500` avec le journal API :
+This LogQL query matches the HTTP `500` to the API log:
 
 ```logql
 {namespace="dev", app="url-shortener"} | json | request_id = "be933b00e1b0e9407ac030029c6ca872"
 ```
 
-## Rejouer l'exercice
+## Repeat the drill
 
-Sur le cluster local de démo, suivre le [README Kubernetes](../README.md#deploy-on-kubernetes)
-et le [guide monitoring](../monitoring/README.md#install). Démarrer
-`monitoring/traffic.sh http://localhost:8088 1500` dans un terminal
-dédié. Suivre la procédure [d'injection](../monitoring/README.md#fault-injection-alert-demos-incident-drills)
-avec `FAULT_ERROR_RATIO=0.5` et relever la révision saine avant le changement.
-Annuler la révision fautive dès la capture de l'alerte ou après huit minutes
-d'injection. Laisser tourner le trafic jusqu'aux vérifications du runbook,
-puis arrêter le générateur.
+On the local demo cluster, follow the [Kubernetes setup](../README.md#deploy-on-kubernetes)
+and [monitoring setup](../monitoring/README.md#install). Run
+`monitoring/traffic.sh http://localhost:8088 1500` in a separate terminal.
+Record the healthy revision and [inject the fault](../monitoring/README.md#fault-injection-alert-demos-incident-drills)
+with `FAULT_ERROR_RATIO=0.5`. Roll back after capturing the firing alert or
+after eight minutes, whichever comes first. Keep traffic running for the
+runbook's recovery checks, then stop the generator.
 
-Voir le [postmortem](postmortem.md) et le [runbook](runbook.md#high-error-rate).
+See the [postmortem](postmortem.md) and [runbook](runbook.md#high-error-rate).
