@@ -46,7 +46,12 @@ jobs:
         run: ruff format --check .
 
       - name: Log in to Docker Hub
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: >-
+          (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') ||
+          (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'fix/dockerhub-ci' &&
+          github.base_ref == 'main')
         uses: ./.github/actions/dockerhub-login
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -134,7 +139,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Log in to Docker Hub
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: >-
+          (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') ||
+          (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'fix/dockerhub-ci' &&
+          github.base_ref == 'main')
         uses: ./.github/actions/dockerhub-login
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -171,7 +181,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Log in to Docker Hub
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: >-
+          (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') ||
+          (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'fix/dockerhub-ci' &&
+          github.base_ref == 'main')
         uses: ./.github/actions/dockerhub-login
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -245,7 +260,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Log in to Docker Hub
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: >-
+          (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') ||
+          (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'fix/dockerhub-ci' &&
+          github.base_ref == 'main')
         uses: ./.github/actions/dockerhub-login
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
