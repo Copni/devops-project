@@ -4,10 +4,11 @@
 
 | Component | Technology | State | Role |
 |---|---|---|---|
+| Frontend | Vue 3, TypeScript, nginx | browser-local history | creates short links through the API and shows click counts |
 | API | Python 3.13, FastAPI, SQLAlchemy 2, uvicorn | stateless | creates short links, redirects, exposes health and metrics |
 | Database | PostgreSQL 17 | stateful | stores links and click counts |
 
-The API holds no state of its own, so it can run as several replicas behind a load balancer. All persistent data is in PostgreSQL.
+The Compose gateway (port 8080) or Kind Ingress (port 8088) serves the frontend and forwards API traffic and short links to FastAPI. The API can run across replicas because it stores links and click counts in PostgreSQL.
 
 ```mermaid
 sequenceDiagram
@@ -56,13 +57,13 @@ Behaviour measured with `docker compose`:
 
 The connection pool (`pool_pre_ping`) reconnects by itself: no restart of the API is needed. At startup, the API retries the database connection 10 times, 2 s apart, before exiting.
 
-## Observability hooks
+## Observability
 
 - **Metrics** at `/metrics` (Prometheus format): HTTP request count and latency per route, plus `shortener_links_created_total` and `shortener_redirects_total{result="found"|"not_found"}`. Routes are labelled with their template (`/{code}`), so the number of series does not grow with the number of links.
-- **Logs**: one JSON object per line on stdout, with `request_id`, `method`, `path`, `status`, `duration_ms`. Ready to be collected by Loki.
+- **Logs**: Alloy sends the API's JSON stdout logs to Loki. Each request log includes `request_id`, `method`, `path`, `status` and `duration_ms`.
 - **Version**: `/health` returns the commit SHA the image was built from.
 
-Dashboards, alerts, the SLO and log collection are still to do (R6).
+Prometheus collects the API metrics and evaluates alerts. Grafana shows the golden signals, SLO metrics and logs. See the [monitoring guide](../monitoring/README.md).
 
 ## Container image
 
@@ -83,15 +84,15 @@ Multi-stage `Dockerfile`:
 
 | Decision | Reason | Alternatives considered |
 |---|---|---|
-| URL shortener as the application | small, easy to load-test, gives meaningful business metrics and a natural SLO (redirect latency) | task queue, polling app, todo API |
+| URL shortener as the application | small, easy to load-test, gives meaningful business metrics and a natural SLO (redirect latency) | task queue, polling app, task-list API |
 | `302` redirect, not `301` | browsers cache `301`, so later clicks would bypass the service and not be counted | `301`, `307` |
 | Random 7-character codes with retry on collision | no coordination needed between replicas; 62⁷ ≈ 3.5 × 10¹² possible codes | sequential IDs encoded in base62 (predictable) |
 | Click counted with one `UPDATE ... RETURNING` | atomic, safe with several replicas, one round trip | read then write (race condition) |
 | Database URL built from `POSTGRES_*` variables | host and port can go in a ConfigMap, the password in a Secret | one `DATABASE_URL` holding the password |
-| Unit tests on in-memory SQLite | CI test job needs no database service | PostgreSQL service container (slower; kept for a later integration test) |
+| Unit tests on in-memory SQLite | CI unit tests need no database service. The Kind smoke test exercises the PostgreSQL deployment. | PostgreSQL service container for unit tests |
 | Tables created at startup, no migrations | single table, schema not expected to change | Alembic (to add if the schema evolves) |
-| Base image `python:3.13.18-slim-trixie` | latest patch release of Python 3.13 on Debian 13; 0 CRITICAL vulnerabilities reported by Trivy | distroless (smaller, but harder to debug) |
-| CI fails on CRITICAL vulnerabilities only, reports HIGH | the subject requires failing on critical findings; failing on HIGH would block on issues not yet fixed upstream | fail on HIGH |
+| Base image `python:3.13.18-slim-trixie` | pinned Python 3.13 runtime on Debian 13 | distroless |
+| Application CI reports HIGH findings and fails on CRITICAL findings | critical dependency findings and fixable critical image findings block the pipeline | fail on HIGH |
 | Image tagged only with the commit SHA | immutable, every running image maps to one commit | `latest` or semantic versions (mutable or manual) |
-| Trivy and hadolint run from pinned Docker images | fewer third-party actions with write access to the workflow | `aquasecurity/trivy-action` |
+| Application CI runs Trivy and hadolint from pinned Docker images | reproducible tool versions | dedicated scanner actions |
 | GitHub Container Registry | same platform as the code, authenticated with the built-in `GITHUB_TOKEN` | Docker Hub (needs a secret) |

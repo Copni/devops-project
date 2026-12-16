@@ -59,7 +59,7 @@ Labels use the route template, never the short code or the full URL: one series 
 
 | SLI | SLO | Error budget |
 |---|---|---|
-| Availability: share of requests answered without a 5xx (4xx are client errors and do not count) | **99% over 30 days** | 1% of requests, about 7 h 12 min of full outage per 30 days |
+| Availability: share of measured requests answered without a 5xx. Client errors (4xx) count toward total requests. | **99% over 30 days** | 1% of measured requests may return a 5xx |
 | Latency: 95th percentile of request duration | **under 500 ms** | |
 
 Recording rules (`k8s/prometheus-rules.yaml`) precompute the SLIs per namespace: `shortener:requests:rate5m`, `shortener:errors:ratio_rate{5m,30m,1h,6h,30d}`, `shortener:latency:p95_5m`.
@@ -75,7 +75,7 @@ All alerts are symptom-based (what users experience), each one links to its sect
 | `ShortenerHighLatency` | p95 > 500 ms for 5 min | warning |
 | `ShortenerUnavailable` | no API pod can be scraped for 2 min | critical |
 
-The two burn-rate alerts follow the multi-window method of the Google SRE workbook: the long window proves the problem is significant, the short one that it is still happening (the alert resolves quickly after a fix). `for:` filters out short spikes, and `severity` separates what must wake someone up (critical) from what can wait for working hours (warning): both reduce alert fatigue.
+Both windows must exceed the threshold. The long window measures sustained error-budget use, while the short window checks whether it is still high. The `for:` duration filters brief spikes.
 
 ## Dashboard
 
@@ -141,6 +141,6 @@ The API can be made to fail on purpose with two environment variables (off by de
 monitoring/traffic.sh &                                                          # traffic
 kubectl -n dev set env deployment/url-shortener FAULT_ERROR_RATIO=0.3          # 30% of requests -> 500
 kubectl -n dev set env deployment/url-shortener FAULT_DELAY_MAX_SECONDS=2      # up to 2 s extra latency
-# ShortenerErrorBudgetFastBurn fires after about 3 minutes, ShortenerHighLatency after about 6
+# Wait for the alert in Prometheus. Timing depends on traffic and the rule windows.
 kubectl -n dev rollout undo deployment/url-shortener                           # mitigate: roll back
 ```

@@ -1,63 +1,49 @@
-# Postmortem — hausse des HTTP 500 sur le raccourcisseur
+# Postmortem — spike in HTTP 500 responses
 
-## Contexte
+## Context
 
-Exercice R7 sur le cluster Kind local `shortener`, namespace `dev`, avec
-du trafic synthétique passant par l'Ingress. Le changement testé affecte
-les requêtes applicatives comme la création et la redirection de liens.
+The R7 drill ran in the `dev` namespace on the Kind cluster `shortener`.
+Test traffic created and followed short links through the Ingress.
 
-## Impact et détection
+## Impact and detection
 
-L'Ingress a réellement renvoyé des HTTP 500 pendant la panne. La vérification
-répétée du lien témoin en a échantillonné 21 avant le rollback. Le taux de
-`5xx` sur cinq minutes est passé de 0 % à 29,8 % au moment où l'alerte
-`ShortenerErrorBudgetFastBurn` a été observée en `firing`, 3 min 43 s
-après l'injection. L'indicateur « 30 jours » du dashboard est calculé avec
-l'historique disponible sur ce cluster neuf.
+Repeated checks of the test link returned 21 HTTP 500 responses before
+the rollback. When `ShortenerErrorBudgetFastBurn` fired 3 min 43 s after
+injection, the five-minute `5xx` rate had risen from 0% to 29.8%. Grafana's
+30-day panel uses the history available on the demo cluster.
 
-La [chronologie de l'incident](incident-timeline.md) rassemble les heures
-UTC, les observations et les captures de l'exercice.
+The [incident timeline](incident-timeline.md) includes UTC timestamps, the Loki query and screenshots.
 
-## Mitigation et rétablissement
+## Mitigation and recovery
 
-Le rollback a ciblé la révision saine relevée avant l'exercice. Après le
-rollout, les deux réplicas étaient prêts, le réglage de panne avait disparu
-et l'Ingress permettait de suivre le lien témoin et de créer puis suivre un
-nouveau lien. Loki a relié l'un des HTTP 500 au journal applicatif via le
-même identifiant de requête. Le [runbook](runbook.md#high-error-rate) inclut
-ces contrôles pour les prochains rollbacks.
+The rollback restored the healthy revision. At 14:57:53 UTC, both pods
+were ready, the fault setting was gone and the Ingress checks passed.
+The incident closed at 15:03:26 UTC after the five-minute `5xx` rate
+returned to 0% and FastBurn was inactive. Earlier errors remained in
+the rolling window after service recovered. See the [runbook checks](runbook.md#high-error-rate).
 
-Le parcours applicatif a été revérifié avant la résolution de l'alerte.
-La fenêtre glissante de cinq minutes contenait encore des erreurs
-antérieures, ce qui explique que le graphe soit resté rouge après le retour
-des réponses saines. L'injection a eu lieu à 14:53:11 UTC, le parcours a
-été revérifié à 14:57:53 UTC et l'incident a été clôturé à 15:03:26 UTC,
-une fois le ratio de cinq minutes revenu à 0 % avec FastBurn inactive.
+## Root cause — five whys
 
-## Cause racine — les cinq pourquoi
+1. **Why did requests fail?** The middleware returned HTTP 500 before
+   the application route ran.
+2. **Why did the middleware return errors?** The drill revision set
+   `FAULT_ERROR_RATIO=0.5`.
+3. **Why did both replicas receive the change?** The environment
+   variable was in the Deployment's pod template, so the rolling update
+   applied it to both replicas.
+4. **Why could the rollout appear healthy?** The probes check the
+   process and access to PostgreSQL. Fault injection skips those endpoints.
+5. **Why did the failure surface in user traffic?** At the time of the
+   drill, the deployment did not check link creation or redirection
+   through the Ingress after configuration changes. FastBurn detected
+   errors in application traffic.
 
-1. **Pourquoi certaines opérations échouaient-elles ?** Le middleware
-   renvoyait un HTTP 500 avant d'exécuter la route applicative.
-2. **Pourquoi le middleware renvoyait-il ces erreurs ?** La configuration
-   de la révision d'exercice activait `FAULT_ERROR_RATIO=0.5`.
-3. **Pourquoi les deux réplicas pouvaient-ils recevoir ce changement ?**
-   La variable d'environnement faisait partie du modèle de pod du
-   Deployment et a été propagée par le rolling update.
-4. **Pourquoi le rollout pouvait-il sembler sain ?** Les probes couvrent
-   le processus et l'accès à PostgreSQL. Les routes de probe sont exclues
-   de l'injection.
-5. **Pourquoi l'impact a-t-il été détecté côté utilisateurs ?** Le chemin
-   de déploiement ne vérifie pas une série de créations et redirections
-   via l'Ingress après chaque changement de configuration. L'alerte
-   FastBurn observe les erreurs sur le trafic applicatif.
+The fault setting caused the errors. The drill exposed a gap between
+Kubernetes rollout health and the checks users rely on.
 
-La cause immédiate est le paramètre de simulation. Le risque systémique
-illustré par l'exercice est qu'un changement de configuration peut être
-accepté par Kubernetes alors que le parcours applicatif régresse.
+## Follow-up actions
 
-## Actions de suivi proposées
-
-| Action | Responsable proposé | Échéance | Critère de vérification |
+| Action | Proposed owner | Due date | Status and acceptance criteria |
 |---|---|---|---|
-| Ajouter au déploiement `dev` un smoke test sur l'Ingress après la readiness. | Ali, responsable du R7 | 2026-12-19 | Dix créations suivies de dix redirections attendues. Un seul HTTP 5xx fait échouer le contrôle. |
-| Définir un garde-fou sur les paramètres d'injection pour les déploiements partagés. | Ali, responsable du R7 | 2026-12-22 | Un manifeste de déploiement normal comportant une valeur de panne non nulle est rejeté. L'injection reste testable sur le cluster de démo. |
+| Test the link flow through the Ingress after deploying to `dev`. | Ali (R7) | 2026-12-19 | **Delivered.** The `dev` job creates and follows ten links. Any HTTP 5xx fails the test. [PR #11](https://github.com/Copni/devops-project/pull/11) |
+| Restrict fault injection in shared deployments. | Ali (R7) | 2026-12-22 | **Open.** Reject ordinary deployment manifests with a nonzero fault setting. Keep fault injection available on the demo cluster. |

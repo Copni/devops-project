@@ -25,10 +25,10 @@ Single-page interface for the URL shortener: Vue 3, TypeScript, Vite. Built into
 
 ## Routing
 
-The frontend only serves `/` and `/assets/*`. Every other path (`/api/*`, `/{code}`, `/health`, `/ready`, `/metrics`) goes to the API. The split is done in front of both services:
+The frontend serves `/` and `/assets/*`. The same entry point forwards API requests, short links and health checks to FastAPI:
 
-- with Docker Compose, by the `gateway` service (`compose/gateway.conf`);
-- on Kubernetes, by the Ingress.
+- Docker Compose uses the gateway on port 8080, which also forwards `/metrics`.
+- Kind uses the Ingress on port 8088. Prometheus scrapes `/metrics` inside the cluster.
 
 Short links therefore stay at the root (`/abc1234`), and redirects keep working if the frontend is down.
 
