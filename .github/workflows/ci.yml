@@ -45,6 +45,18 @@ jobs:
         working-directory: app
         run: ruff format --check .
 
+      - name: Log in to Docker Hub
+        if: >-
+          (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') ||
+          (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'fix/dockerhub-ci' &&
+          github.base_ref == 'main')
+        uses: ./.github/actions/dockerhub-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Hadolint (API Dockerfile)
         run: docker run --rm -i "$HADOLINT_IMAGE" < Dockerfile
 
@@ -126,6 +138,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Log in to Docker Hub
+        if: >-
+          (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') ||
+          (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'fix/dockerhub-ci' &&
+          github.base_ref == 'main')
+        uses: ./.github/actions/dockerhub-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Restore Trivy DB cache
         uses: actions/cache@v4
         with:
@@ -155,6 +179,18 @@ jobs:
       packages: write # push to GitHub Container Registry
     steps:
       - uses: actions/checkout@v4
+
+      - name: Log in to Docker Hub
+        if: >-
+          (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') ||
+          (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'fix/dockerhub-ci' &&
+          github.base_ref == 'main')
+        uses: ./.github/actions/dockerhub-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Set image name
         # GHCR requires a lowercase repository name.
@@ -222,6 +258,18 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+
+      - name: Log in to Docker Hub
+        if: >-
+          (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') ||
+          (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.head_ref == 'fix/dockerhub-ci' &&
+          github.base_ref == 'main')
+        uses: ./.github/actions/dockerhub-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Set image name
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-frontend" >> "$GITHUB_ENV"
@@ -318,6 +366,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           install -m 0755 kind-linux-amd64 "$RUNNER_TEMP/bin/kind"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Log in to Docker Hub
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: ./.github/actions/dockerhub-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Create the cluster and the Ingress controller
         run: |
